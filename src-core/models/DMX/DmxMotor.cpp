@@ -10,6 +10,8 @@
 
 #include "DmxMotor.h"
 #include "../BaseObject.h"
+#include <algorithm>
+#include <cmath>
 #include <glm/mat4x4.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -71,3 +73,21 @@ float DmxMotor::GetPosition(int channel_value)
 }
 
 
+
+float DmxMotor::SmoothCoarseSteps(float target, float previous, uint32_t time_delta, uint32_t frame_ms) const
+{
+    // An 8-bit channel moves in steps of range/256 (about 2 degrees on a 540
+    // degree pan), so a slow sweep arrives as a step every frame or two. A real
+    // fixture's motor glides through those; ease small moves over about two
+    // frames instead of jumping. Larger moves are left to the slew limit.
+    if (Is16Bit() || time_delta == 0 || frame_ms == 0 || range_of_motion <= 0.0f) {
+        return target;
+    }
+    float step = range_of_motion / 256.0f;
+    float delta = target - previous;
+    if (std::abs(delta) > 3.0f * step) {
+        return target;
+    }
+    float k = std::min(1.0f, (float)time_delta / (2.0f * (float)frame_ms));
+    return previous + delta * k;
+}

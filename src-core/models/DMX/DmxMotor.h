@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 /***************************************************************
  * This source files comes from the xLights project
  * https://www.xlights.org
@@ -41,7 +43,8 @@ protected:
 
         int ConvertPostoCmd(float position);
         float GetPosition(int channel_value);
-        bool Is16Bit() { return channel_fine > 0; }
+        bool Is16Bit() const { return channel_fine > 0; }
+        float SmoothCoarseSteps(float target, float previous, uint32_t time_delta, uint32_t frame_ms) const;
 
         void SetChannelCoarse(int chan) { channel_coarse = chan; }
         void SetChannelFine(int chan) { channel_fine = chan; }

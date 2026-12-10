@@ -805,3 +805,20 @@ TEST_CASE("Unlinked servos stay unlinked after a save and load", "[models2][dmx]
     CHECK(sv2->GetServoLink(1) == -1);
     CHECK(sv2->GetMeshLink(1) == -1);
 }
+
+TEST_CASE("8-bit moving head motors glide through small steps in the preview", "[dmx]") {
+    DmxMotor m("PanMotor");
+    m.SetChannelCoarse(1);
+    m.SetRangeOfMOtion(512.0f); // 2 degrees per 8-bit step
+    // one step, one 50ms frame: half way there
+    CHECK(m.SmoothCoarseSteps(2.0f, 0.0f, 50, 50) == Catch::Approx(1.0f));
+    // a long gap catches up
+    CHECK(m.SmoothCoarseSteps(2.0f, 0.0f, 200, 50) == Catch::Approx(2.0f));
+    // big moves are left to the slew limit
+    CHECK(m.SmoothCoarseSteps(90.0f, 0.0f, 50, 50) == Catch::Approx(90.0f));
+    // a seek (no time passed) jumps
+    CHECK(m.SmoothCoarseSteps(2.0f, 0.0f, 0, 50) == Catch::Approx(2.0f));
+    // 16-bit motors already move smoothly
+    m.SetChannelFine(2);
+    CHECK(m.SmoothCoarseSteps(2.0f, 0.0f, 50, 50) == Catch::Approx(2.0f));
+}

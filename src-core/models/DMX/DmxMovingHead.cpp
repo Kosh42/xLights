@@ -471,6 +471,10 @@ void DmxMovingHead::DrawModel(IModelPreview* preview, xlGraphicsContext* ctx, xl
         }
     }
 
+    if (active) {
+        pan_angle = pan_motor->SmoothCoarseSteps(pan_angle, old_pan_angle, time_delta, st.frame_ms);
+    }
+
     float pan_angle_raw = pan_angle;
 
     if (time_delta != 0 && active) {
@@ -491,6 +495,10 @@ void DmxMovingHead::DrawModel(IModelPreview* preview, xlGraphicsContext* ctx, xl
                 tilt_angle = old_tilt_angle + slew_limit;
             }
         }
+    }
+
+    if (active) {
+        tilt_angle = tilt_motor->SmoothCoarseSteps(tilt_angle, old_tilt_angle, time_delta, st.frame_ms);
     }
 
     // Determine if we need to flip the beam
