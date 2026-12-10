@@ -72,6 +72,8 @@ void claude::SetProperty(const std::string& id, const std::string& value) {
     }
 }
 
+static const std::string kNoApiKey = "Claude: API Key is empty";
+
 static std::pair<std::string, bool> CallAnthropicAPI(const std::string& base_url, const std::string& api_key, const std::string& model,
                                     const nlohmann::json& messages, int max_tokens, const std::string& serviceName,
                                     const std::string& system_prompt = "") {
@@ -167,26 +169,37 @@ static std::string ExtractTextContent(const std::string& response, const std::st
     return "";
 }
 
-std::pair<std::string, bool> claude::CallLLM(const std::string& prompt) const {
+std::string claude::MissingCredentials() const {
+    return api_key.empty() ? kNoApiKey : "";
+}
 
-    if (api_key.empty()) {
-        return { "Claude: API Key is empty", false };
-    }
-
+std::pair<std::string, bool> claude::Complete(const std::string& prompt, const std::string& system, int maxTokens) const {
     nlohmann::json messages = nlohmann::json::array();
     nlohmann::json userMsg;
     userMsg["role"] = "user";
     userMsg["content"] = prompt;
     messages.push_back(userMsg);
 
-    auto [response, success] = CallAnthropicAPI(base_url, api_key, claudeModel, messages, 4096, "Claude");
+    auto [response, success] = CallAnthropicAPI(base_url, api_key, claudeModel, messages, maxTokens, "Claude", system);
     if (!success) {
         return { response, false };
     }
-
     std::string text = ExtractTextContent(response, "Claude");
     if (text.empty()) {
         return { "Claude: No text in response", false };
+    }
+    return { text, true };
+}
+
+std::pair<std::string, bool> claude::CallLLM(const std::string& prompt) const {
+
+    if (std::string why = MissingCredentials(); !why.empty()) {
+        return { why, false };
+    }
+
+    auto [text, success] = Complete(prompt, "", 4096);
+    if (!success) {
+        return { text, false };
     }
 
     spdlog::debug("Claude: {}", text);
@@ -197,28 +210,16 @@ aiBase::AIColorPalette claude::GenerateColorPalette(const std::string& prompt) c
 
     aiBase::AIColorPalette ret;
 
-    if (api_key.empty()) {
-        ret.error = "You must set a Claude API Key in the Preferences on the Services Panel";
+    if (std::string why = MissingCredentials(); !why.empty()) {
+        ret.error = why == kNoApiKey ? std::string("You must set a Claude API Key in the Preferences on the Services Panel") : why;
         return ret;
     }
 
     std::string fullprompt = "xlights color palettes are 8 unique colors. Can you create a color palette that would represent the moods and imagery " + prompt + ". Avoid dark, near black colors.\n\nRespond with ONLY valid JSON in this exact format:\n{\"description\": \"palette description\", \"colors\": [{\"hex_code\": \"#RRGGBB\", \"name\": \"color name\", \"usage_notes\": \"how to use\"}]}";
 
-    nlohmann::json messages = nlohmann::json::array();
-    nlohmann::json userMsg;
-    userMsg["role"] = "user";
-    userMsg["content"] = fullprompt;
-    messages.push_back(userMsg);
-
-    auto [response, success] = CallAnthropicAPI(base_url, api_key, claudeModel, messages, 2048, "Claude");
+    auto [text, success] = Complete(fullprompt, "", 2048);
     if (!success) {
-        ret.error = response;
-        return ret;
-    }
-
-    std::string text = ExtractTextContent(response, "Claude");
-    if (text.empty()) {
-        ret.error = "No text in Claude response";
+        ret.error = text;
         return ret;
     }
 
@@ -255,8 +256,8 @@ aiBase::AIModelMappingResult claude::GenerateModelMapping(
 
     AIModelMappingResult result;
 
-    if (api_key.empty()) {
-        result.error = "You must set a Claude API Key in the Preferences on the Services Panel";
+    if (std::string why = MissingCredentials(); !why.empty()) {
+        result.error = why == kNoApiKey ? std::string("You must set a Claude API Key in the Preferences on the Services Panel") : why;
         return result;
     }
 
@@ -342,21 +343,9 @@ aiBase::AIModelMappingResult claude::GenerateModelMapping(
 
     spdlog::debug("Claude mapping prompt size: {} chars", prompt.size());
 
-    nlohmann::json messages = nlohmann::json::array();
-    nlohmann::json userMsg;
-    userMsg["role"] = "user";
-    userMsg["content"] = prompt;
-    messages.push_back(userMsg);
-
-    auto [response, success] = CallAnthropicAPI(base_url, api_key, claudeModel, messages, 8192, "Claude", system);
+    auto [text, success] = Complete(prompt, system, 8192);
     if (!success) {
-        result.error = response;
-        return result;
-    }
-
-    std::string text = ExtractTextContent(response, "Claude");
-    if (text.empty()) {
-        result.error = "No text in Claude response";
+        result.error = text;
         return result;
     }
 

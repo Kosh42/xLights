@@ -1110,6 +1110,15 @@
     <ClCompile Include="..\src-ui-wx\automation\AutomationAgentBar.cpp">
       <Filter>automation</Filter>
     </ClCompile>
+    <ClCompile Include="..\src-ui-wx\automation\ClaudeCodeRunner.cpp">
+      <Filter>automation</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src-ui-wx\automation\ClaudeCodeService.cpp">
+      <Filter>automation</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src-ui-wx\automation\ClaudeCommandBar.cpp">
+      <Filter>automation</Filter>
+    </ClCompile>
     <ClCompile Include="..\src-ui-wx\automation\AutomationConsent.cpp">
       <Filter>automation</Filter>
     </ClCompile>
@@ -2918,6 +2927,15 @@
       <Filter>automation</Filter>
     </ClInclude>
     <ClInclude Include="..\src-ui-wx\automation\AutomationAgentBar.h">
+      <Filter>automation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src-ui-wx\automation\ClaudeCodeRunner.h">
+      <Filter>automation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src-ui-wx\automation\ClaudeCodeService.h">
+      <Filter>automation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src-ui-wx\automation\ClaudeCommandBar.h">
       <Filter>automation</Filter>
     </ClInclude>
     <ClInclude Include="..\src-ui-wx\automation\AutomationConsent.h">

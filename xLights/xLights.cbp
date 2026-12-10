@@ -833,6 +833,12 @@
 		<Unit filename="../src-ui-wx/automation/PythonRunner.h" />
 		<Unit filename="../src-ui-wx/automation/AutomationAgentBar.cpp" />
 		<Unit filename="../src-ui-wx/automation/AutomationAgentBar.h" />
+		<Unit filename="../src-ui-wx/automation/ClaudeCodeRunner.cpp" />
+		<Unit filename="../src-ui-wx/automation/ClaudeCodeRunner.h" />
+		<Unit filename="../src-ui-wx/automation/ClaudeCodeService.cpp" />
+		<Unit filename="../src-ui-wx/automation/ClaudeCodeService.h" />
+		<Unit filename="../src-ui-wx/automation/ClaudeCommandBar.cpp" />
+		<Unit filename="../src-ui-wx/automation/ClaudeCommandBar.h" />
 		<Unit filename="../src-ui-wx/automation/AutomationConsent.cpp" />
 		<Unit filename="../src-ui-wx/automation/AutomationConsent.h" />
 		<Unit filename="../src-ui-wx/automation/AutomationRequestCaller.h" />

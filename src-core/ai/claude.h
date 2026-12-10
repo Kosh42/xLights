@@ -25,8 +25,19 @@
 class claude : public aiBase {
 
     std::string base_url = "https://api.anthropic.com/v1";
-    std::string claudeModel = "claude-sonnet-4-6";
     std::string api_key;
+
+protected:
+    std::string claudeModel = "claude-sonnet-4-6";
+
+    // Sends one user message (with an optional system prompt) and returns
+    // Claude's reply text, or the error and false. The API key service posts
+    // to the Messages API; a subclass can reach Claude another way (the
+    // desktop's Claude Code service runs the `claude` program) and keep the
+    // prompts and reply parsing below.
+    [[nodiscard]] virtual std::pair<std::string, bool> Complete(const std::string& prompt, const std::string& system, int maxTokens) const;
+    // "" when Complete can be called; else why not.
+    [[nodiscard]] virtual std::string MissingCredentials() const;
 
 public:
     explicit claude(ServiceManager* sm) :

@@ -474,6 +474,9 @@ xcopy /Y /S /I "$(SolutionDir)..\resources\meshobjects\*" "$(TargetDir)meshobjec
     <ClCompile Include="..\src-ui-wx\sequencer\AutoLabelDialog.cpp" />
     <ClCompile Include="..\src-ui-wx\automation\automation.cpp" />
     <ClCompile Include="..\src-ui-wx\automation\AutomationAgentBar.cpp" />
+    <ClCompile Include="..\src-ui-wx\automation\ClaudeCodeRunner.cpp" />
+    <ClCompile Include="..\src-ui-wx\automation\ClaudeCodeService.cpp" />
+    <ClCompile Include="..\src-ui-wx\automation\ClaudeCommandBar.cpp" />
     <ClCompile Include="..\src-ui-wx\automation\AutomationConsent.cpp" />
     <ClCompile Include="..\src-ui-wx\automation\LuaRunner.cpp" />
     <ClCompile Include="..\src-ui-wx\automation\PythonRunner.cpp" />
@@ -1293,6 +1296,9 @@ xcopy /Y /S /I "$(SolutionDir)..\resources\meshobjects\*" "$(TargetDir)meshobjec
     <ClInclude Include="..\src-ui-wx\automation\automation.h" />
     <ClInclude Include="..\src-ui-wx\automation\AutomationJson.h" />
     <ClInclude Include="..\src-ui-wx\automation\AutomationAgentBar.h" />
+    <ClInclude Include="..\src-ui-wx\automation\ClaudeCodeRunner.h" />
+    <ClInclude Include="..\src-ui-wx\automation\ClaudeCodeService.h" />
+    <ClInclude Include="..\src-ui-wx\automation\ClaudeCommandBar.h" />
     <ClInclude Include="..\src-ui-wx\automation\AutomationConsent.h" />
     <ClInclude Include="..\src-ui-wx\automation\AutomationRequestCaller.h" />
     <ClInclude Include="..\src-ui-wx\automation\LuaRunner.h" />

@@ -121,6 +121,8 @@
 #include "app-shell/Collaboration.h"
 #include "automation/AutomationConsent.h"
 #include "automation/AutomationAgentBar.h"
+#include "automation/ClaudeCommandBar.h"
+#include "automation/ClaudeCodeService.h"
 #include "render/ShowFileLiveMerge.h"
 #include "utils/ShowFileGuard.h"
 #include "utils/ShowGuid.h"
@@ -1622,6 +1624,7 @@ xLightsFrame::xLightsFrame(wxWindow* parent, int ab, wxWindowID id, bool renderO
     _collab->CreateUI(MenuFile, MenuItem_File_Close_Sequence);
     _automationConsent = std::make_unique<DesktopAutomationConsent>(this);
     _automationConsent->CreateUI(Menu1);
+    CreateClaudeBar(Menu1);
     if (_agentBar != nullptr) {
         _agentBar->Hook();
     }
@@ -1825,6 +1828,12 @@ xLightsFrame::xLightsFrame(wxWindow* parent, int ab, wxWindowID id, bool renderO
         MainAuiManager->LoadPerspective(tbData.Right(tbData.size() - 5));
         MainAuiManager->GetPane("Status Bar").MinSize(wxSize(-1, size));
         MainAuiManager->Update();
+    }
+    {
+        // A saved perspective from before the bar existed hides it.
+        bool showClaude = true;
+        config->Read("ClaudeBarVisible", &showClaude, true);
+        ShowClaudeBar(showClaude);
     }
     UpdateToolbarsMenu();
     spdlog::debug("Perspectives loaded.");
@@ -2062,6 +2071,7 @@ xLightsFrame::xLightsFrame(wxWindow* parent, int ab, wxWindowID id, bool renderO
         // Claude, Ollama, Gemini, GenericClient, plus AppleIntelligence
         // on Apple Silicon) and loads any plugin DLLs in `pluginDir`.
         _serviceManager = std::make_unique<ServiceManager>(_serviceSettingsStore.get(), pluginDir);
+        _serviceManager->addService(std::make_unique<ClaudeCodeService>(_serviceManager.get()));
     }
 
     starttime = wxDateTime::UNow();

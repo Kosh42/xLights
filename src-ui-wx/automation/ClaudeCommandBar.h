@@ -1,0 +1,68 @@
+#pragma once
+
+/***************************************************************
+ * This source files comes from the xLights project
+ * https://www.xlights.org
+ * https://github.com/xLightsSequencer/xLights
+ * See the github commit history for a record of contributing
+ * developers.
+ * Copyright claimed based on commit dates recorded in Github
+ * License: https://github.com/xLightsSequencer/xLights/blob/master/License.txt
+ **************************************************************/
+
+// A bar along the bottom of the main window where the user types directions
+// for Claude. Each request runs Claude Code (`claude -p`, signed in with the
+// user's own Claude account) pointed at xLights' own MCP server, so Claude
+// works through the same automation commands, edit sessions and per-agent
+// undo as any other assistant. Follow-ups continue the same conversation.
+
+#include <wx/panel.h>
+
+#include <memory>
+#include <string>
+
+#include "nlohmann/json.hpp"
+
+class xLightsFrame;
+class ClaudeCodeRunner;
+class wxTextCtrl;
+class wxButton;
+class wxStaticText;
+
+class ClaudeCommandBar : public wxPanel {
+public:
+    ClaudeCommandBar(wxWindow* parent, xLightsFrame* frame);
+    ~ClaudeCommandBar() override;
+
+    static const char* PaneName() { return "ClaudeBar"; }
+    void FocusInput();
+
+private:
+    void OnSend();
+    void OnStop();
+    void OnNewChat();
+    void OnToggleLog();
+    void ShowLog(bool show);
+    void Append(const wxString& text);
+    void HandleEvent(const nlohmann::json& j);
+    void Finished(int code);
+    void UpdateButtons();
+    bool EnsureAutomationServer();
+    std::string WriteMcpConfig();
+    std::string ContextLine() const;
+
+    xLightsFrame* _frame;
+    std::unique_ptr<ClaudeCodeRunner> _runner;
+    wxTextCtrl* _log = nullptr;
+    wxTextCtrl* _input = nullptr;
+    wxButton* _send = nullptr;
+    wxButton* _stop = nullptr;
+    wxButton* _newChat = nullptr;
+    wxButton* _toggleLog = nullptr;
+    wxStaticText* _status = nullptr;
+
+    std::string _sessionId;      // Claude Code conversation, for --resume
+    std::string _sessionShowDir; // the show folder that conversation is about
+    std::string _stderr;
+    bool _gotResult = false;
+};

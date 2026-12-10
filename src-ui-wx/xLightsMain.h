@@ -127,6 +127,7 @@ class ShowFileWatcher;
 class DesktopCollab;
 class DesktopAutomationConsent;
 class AutomationAgentBar;
+class ClaudeCommandBar;
 namespace ShowFileLiveMerge { class Incoming; struct LocalFile; struct Applied; }
 namespace Collab { struct LayoutFiles; struct LayoutApplied; }
 class CopyFormat1;
@@ -1724,6 +1725,11 @@ public:
     std::unique_ptr<DesktopCollab> _collab;
     std::unique_ptr<DesktopAutomationConsent> _automationConsent;
     AutomationAgentBar* _agentBar = nullptr; // owned by the sequencer window
+    ClaudeCommandBar* _claudeBar = nullptr;  // owned by this window (an AUI pane)
+    wxMenuItem* _claudeBarMenuItem = nullptr;
+    void CreateClaudeBar(wxMenu* toolsMenu);
+    void ShowClaudeBar(bool show);
+    void OnClaudeCodeSettings();
     // Menu help texts as built, put back once a session no longer refuses
     // the item (UpdateLayoutLockState shows the refusal in their place).
     std::map<wxMenuItem*, wxString> _unlockedMenuHelp;

@@ -493,3 +493,71 @@ TEST_CASE("Choice properties are only offered with a non empty list", "[misc][ai
         }
     }
 }
+
+namespace {
+// Reaches Claude without the Messages API, as the desktop's Claude Code
+// service does: the prompts and the reply parsing stay the base class's.
+class CannedClaude : public claude {
+public:
+    explicit CannedClaude(ServiceManager* sm) : claude(sm) {}
+    std::string reply;
+    std::string missing;
+    mutable std::string lastPrompt;
+    mutable std::string lastSystem;
+    mutable int calls = 0;
+
+protected:
+    std::pair<std::string, bool> Complete(const std::string& prompt, const std::string& system, int) const override {
+        ++calls;
+        lastPrompt = prompt;
+        lastSystem = system;
+        return { reply, true };
+    }
+    std::string MissingCredentials() const override { return missing; }
+};
+} // namespace
+
+TEST_CASE("Claude subclasses can replace the transport and keep the parsing", "[misc][ai]") {
+    MemStore store;
+    ServiceManager sm(&store);
+    CannedClaude c(&sm);
+
+    c.reply = "plain answer";
+    auto r = c.CallLLM("hello");
+    CHECK(r.second);
+    CHECK(r.first == "plain answer");
+    CHECK(c.lastPrompt == "hello");
+
+    c.reply = "```json\n{\"description\":\"Warm\",\"colors\":[{\"hex_code\":\"#FF8800\",\"name\":\"Amber\",\"usage_notes\":\"glow\"}]}\n```";
+    auto pal = c.GenerateColorPalette("sunset");
+    REQUIRE(pal.colors.size() == 1);
+    CHECK(pal.colors[0].hexValue == "#FF8800");
+    CHECK(pal.description == "Warm");
+    CHECK(pal.error.empty());
+
+    aiBase::MappingModelInfo src;
+    src.name = "Old Tree";
+    aiBase::MappingModelInfo tgt;
+    tgt.name = "Mega Tree";
+    c.reply = "{\"mappings\":[{\"targetModel\":\"Mega Tree\",\"sourceModel\":\"Old Tree\"},{\"targetModel\":\"Nope\",\"sourceModel\":\"Old Tree\"}]}";
+    auto map = c.GenerateModelMapping({ src }, { tgt }, {});
+    CHECK(map.error.empty());
+    REQUIRE(map.mappings.size() == 1);
+    CHECK(map.mappings.at("Mega Tree") == "Old Tree");
+    CHECK_FALSE(c.lastSystem.empty());
+}
+
+TEST_CASE("A Claude subclass's own missing-credentials reason is reported", "[misc][ai]") {
+    MemStore store;
+    ServiceManager sm(&store);
+    CannedClaude c(&sm);
+    c.missing = "Claude Code isn't installed";
+    auto r = c.CallLLM("hello");
+    CHECK_FALSE(r.second);
+    CHECK(r.first == "Claude Code isn't installed");
+    CHECK(c.GenerateColorPalette("x").error == "Claude Code isn't installed");
+    aiBase::MappingModelInfo m;
+    m.name = "Tree";
+    CHECK(c.GenerateModelMapping({ m }, { m }, {}).error == "Claude Code isn't installed");
+    CHECK(c.calls == 0);
+}

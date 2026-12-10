@@ -11,6 +11,12 @@ Issue Tracker is found here: www.github.com/xLightsSequencer/xLights/issues
 XLIGHTS/NUTCRACKER RELEASE NOTES
 ---------------------------------
 2026.23  December ??, 2026
+    -enh (Kosh)                  Claude bar along the bottom of the main window (Tools > Claude Bar): type
+                                 directions and Claude carries them out through the automation (MCP)
+                                 server, using the Claude Code program and the Claude account it is
+                                 signed in with on that computer
+    -enh (Kosh)                  AI service "Claude Code": palettes, prompts and import mapping through
+                                 the Claude Code program, with no API key
     -enh (dkulp)                 DMX moving heads: zoom, iris, focus and frost channels and shutter ranges
                                  (closed, open, strobe, pulse, random). The preview draws a round beam
                                  that zooms, softens and strobes, the Moving Head effect has a Beam tab to
