@@ -11,6 +11,8 @@ Issue Tracker is found here: www.github.com/xLightsSequencer/xLights/issues
 XLIGHTS/NUTCRACKER RELEASE NOTES
 ---------------------------------
 2026.23  December ??, 2026
+    -bug (Kosh)                  Moving Head value curves written without their own range (by hand or by
+                                 automation) no longer freeze the head at one position
     -enh (Kosh)                  Claude bar along the bottom of the main window (Tools > Claude Bar): type
                                  directions and Claude carries them out through the automation (MCP)
                                  server, using the Claude Code program and the Claude account it is

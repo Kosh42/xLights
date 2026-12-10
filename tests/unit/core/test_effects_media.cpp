@@ -1658,6 +1658,22 @@ TEST_CASE("Moving head accepts every command type", "[effects][media]") {
     CHECK(Cmd16(fs, 0, 1) != Cmd16(fs, 1, 1));
 }
 
+TEST_CASE("Moving head value curves without their own limits still move", "[effects][media]") {
+    // Hand-written or automation curves often omit Min=/Max=; they used to
+    // collapse to one fixed angle for the whole effect.
+    const std::string bare = "Active=TRUE|Type=Ramp|P1=-450|P2=450|RV=TRUE|";
+    CHECK(MovingHeadEffect::EvalCurve(bare, MOVING_HEAD_MIN, MOVING_HEAD_MAX, MOVING_HEAD_DIVISOR, 0.0, 0, 1000) == Catch::Approx(-45.0f));
+    CHECK(MovingHeadEffect::EvalCurve(bare, MOVING_HEAD_MIN, MOVING_HEAD_MAX, MOVING_HEAD_DIVISOR, 1.0, 0, 1000) == Catch::Approx(45.0f));
+    // Curves the panel writes are unchanged.
+    const std::string panel = "Active=TRUE|Id=ID_VALUECURVE_MHPan|Type=Ramp|Min=-1800.00|Max=1800.00|P1=-450.00|P2=450.00|RV=TRUE|";
+    CHECK(MovingHeadEffect::EvalCurve(panel, MOVING_HEAD_MIN, MOVING_HEAD_MAX, MOVING_HEAD_DIVISOR, 0.5, 0, 1000) == Catch::Approx(0.0f).margin(0.01));
+    CHECK(MovingHeadEffect::EvalCurve(panel, MOVING_HEAD_MIN, MOVING_HEAD_MAX, MOVING_HEAD_DIVISOR, 1.0, 0, 1000) == Catch::Approx(45.0f));
+
+    float pan = 0, tilt = 0;
+    REQUIRE(MovingHeadEffect::GetHeadStartPosition("Pan VC: " + bare + ";Tilt: 10;Heads: 1", 1, 0, 1000, pan, tilt));
+    CHECK(pan == Catch::Approx(-45.0f));
+}
+
 TEST_CASE("Moving head effect only renders on moving head models", "[effects][media]") {
     Fx f(Dmx("G", "DmxGeneral", "DmxChannelCount=\"8\""));
     Effect* e = f.Add("Moving Head", "", { { "E_TEXTCTRL_MH1_Settings", "Pan: 45.0;Tilt: 10.0;Heads: 1" } });

@@ -524,9 +524,7 @@ void MovingHeadEffect::RenderMovingHead(std::string mh_settings, int loc, const 
         } else if ( cmd_type == "PatternRotation" ) {
             pattern_rotation = atof(settings.c_str());
         } else if ( cmd_type == "PatternRotation VC" ) {
-            ValueCurve vc( settings );
-            vc.SetLimits(MOVING_HEAD_PATTERN_ROTATION_MIN, MOVING_HEAD_PATTERN_ROTATION_MAX);
-            pattern_rotation = vc.GetOutputValueAtDivided(eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
+            pattern_rotation = EvalCurve(settings, MOVING_HEAD_PATTERN_ROTATION_MIN, MOVING_HEAD_PATTERN_ROTATION_MAX, 1, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
         } else if ( cmd_type == "PatternStartOffset" ) {
             pattern_start_offset = atof(settings.c_str());
         } else if ( cmd_type == "PatternPhaseOffset" ) {
@@ -544,23 +542,15 @@ void MovingHeadEffect::RenderMovingHead(std::string mh_settings, int loc, const 
         } else if( cmd_type == "Groupings" ) {
             groupings = atoi(settings.c_str());
         } else if( cmd_type == "Groupings VC" ) {
-            ValueCurve vc( settings );
-            vc.SetLimits(MOVING_HEAD_GROUP_MIN, MOVING_HEAD_GROUP_MAX);
-            groupings = vc.GetOutputValueAtDivided(eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
+            groupings = EvalCurve(settings, MOVING_HEAD_GROUP_MIN, MOVING_HEAD_GROUP_MAX, 1, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
         } else if( cmd_type == "TimeOffset" ) {
             time_offset = atof(settings.c_str());
         } else if( cmd_type == "PathScale" ) {
             path_scale = atof(settings.c_str());
         } else if( cmd_type == "TimeOffset VC" ) {
-            ValueCurve vc( settings );
-            vc.SetLimits(MOVING_HEAD_TIME_MIN, MOVING_HEAD_TIME_MAX);
-            vc.SetDivisor(MOVING_HEAD_DIVISOR);
-            time_offset = vc.GetOutputValueAtDivided(eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
+            time_offset = EvalCurve(settings, MOVING_HEAD_TIME_MIN, MOVING_HEAD_TIME_MAX, MOVING_HEAD_DIVISOR, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
         } else if( cmd_type == "PathScale VC" ) {
-            ValueCurve vc( settings );
-            vc.SetLimits(MOVING_HEAD_SCALE_MIN, MOVING_HEAD_SCALE_MAX);
-            vc.SetDivisor(MOVING_HEAD_DIVISOR);
-            path_scale = vc.GetOutputValueAtDivided(eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
+            path_scale = EvalCurve(settings, MOVING_HEAD_SCALE_MIN, MOVING_HEAD_SCALE_MAX, MOVING_HEAD_DIVISOR, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
         } else if( cmd_type == "Color" ) {
             colors = SplitColorTriples(settings);
             has_color = true;
@@ -578,20 +568,14 @@ void MovingHeadEffect::RenderMovingHead(std::string mh_settings, int loc, const 
             strobe_hz = (float)std::strtod(settings.c_str(), nullptr);
             has_strobe = true;
         } else if (cmd_type == "Strobe VC") {
-            ValueCurve vc(settings);
-            vc.SetLimits(MOVING_HEAD_STROBE_MIN, MOVING_HEAD_STROBE_MAX);
-            vc.SetDivisor(MOVING_HEAD_STROBE_DIVISOR);
-            strobe_hz = vc.GetOutputValueAtDivided(eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
+            strobe_hz = EvalCurve(settings, MOVING_HEAD_STROBE_MIN, MOVING_HEAD_STROBE_MAX, MOVING_HEAD_STROBE_DIVISOR, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
             has_strobe = true;
         } else if (cmd_type == "Prism") {
             prism_slot = settings;
         } else if (cmd_type == "PrismRotate" || cmd_type == "PrismRotate VC" || cmd_type == "ColorScroll" || cmd_type == "ColorScroll VC") {
             float v = 0.0f;
             if (cmd_type.ends_with(" VC")) {
-                ValueCurve vc(settings);
-                vc.SetLimits(MOVING_HEAD_GOBO_ROTATE_MIN, MOVING_HEAD_GOBO_ROTATE_MAX);
-                vc.SetDivisor(MOVING_HEAD_GOBO_DIVISOR);
-                v = vc.GetOutputValueAtDivided(eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
+                v = EvalCurve(settings, MOVING_HEAD_GOBO_ROTATE_MIN, MOVING_HEAD_GOBO_ROTATE_MAX, MOVING_HEAD_GOBO_DIVISOR, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
             } else {
                 v = (float)std::strtod(settings.c_str(), nullptr);
             }
@@ -611,14 +595,11 @@ void MovingHeadEffect::RenderMovingHead(std::string mh_settings, int loc, const 
             } else if (gk != GOBO_NONE) {
                 float v = 0.0f;
                 if (is_vc) {
-                    ValueCurve vc(settings);
                     if (gk == GOBO_ROTATE) {
-                        vc.SetLimits(MOVING_HEAD_GOBO_ROTATE_MIN, MOVING_HEAD_GOBO_ROTATE_MAX);
+                        v = EvalCurve(settings, MOVING_HEAD_GOBO_ROTATE_MIN, MOVING_HEAD_GOBO_ROTATE_MAX, MOVING_HEAD_GOBO_DIVISOR, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
                     } else {
-                        vc.SetLimits(MOVING_HEAD_GOBO_SHAKE_MIN, MOVING_HEAD_GOBO_SHAKE_MAX);
+                        v = EvalCurve(settings, MOVING_HEAD_GOBO_SHAKE_MIN, MOVING_HEAD_GOBO_SHAKE_MAX, MOVING_HEAD_GOBO_DIVISOR, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
                     }
-                    vc.SetDivisor(MOVING_HEAD_GOBO_DIVISOR);
-                    v = vc.GetOutputValueAtDivided(eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
                 } else {
                     v = (float)std::strtod(settings.c_str(), nullptr);
                 }
@@ -633,9 +614,7 @@ void MovingHeadEffect::RenderMovingHead(std::string mh_settings, int loc, const 
             int f = OpticsFeatureForCommand(cmd_type);
             if (f >= 0) {
                 if (cmd_type.ends_with(" VC")) {
-                    ValueCurve vc(settings);
-                    vc.SetLimits(MOVING_HEAD_OPTICS_MIN, MOVING_HEAD_OPTICS_MAX);
-                    optics[f] = vc.GetOutputValueAtDivided(eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
+                    optics[f] = EvalCurve(settings, MOVING_HEAD_OPTICS_MIN, MOVING_HEAD_OPTICS_MAX, 1, eff_pos, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
                 } else {
                     optics[f] = (float)std::strtod(settings.c_str(), nullptr);
                 }
@@ -897,10 +876,19 @@ void MovingHeadEffect::CalculateDimmer(double eff_pos, std::vector<std::string>&
 
 void MovingHeadEffect::GetValueCurvePosition(float& position, const std::string& settings, double eff_pos, long startMS, long endMS)
 {
-    ValueCurve vc( settings );
-    vc.SetLimits(MOVING_HEAD_MIN, MOVING_HEAD_MAX);
-    vc.SetDivisor(MOVING_HEAD_DIVISOR);
-    position = vc.GetOutputValueAtDivided(eff_pos, startMS, endMS);
+    position = EvalCurve(settings, MOVING_HEAD_MIN, MOVING_HEAD_MAX, MOVING_HEAD_DIVISOR, eff_pos, startMS, endMS);
+}
+
+float MovingHeadEffect::EvalCurve(const std::string& settings, float min, float max, float divisor, double eff_pos, long startMS, long endMS)
+{
+    // Limits must be in place before the curve is parsed: a curve string with no
+    // Min=/Max= of its own (hand-written, or from automation) is otherwise
+    // normalised against the default 0-100 range and renders as one fixed value.
+    ValueCurve vc("", min, max, "Flat", 0.0f, 0.0f, 0.0f, 0.0f, false, divisor);
+    vc.Deserialise(settings);
+    vc.SetLimits(min, max);
+    vc.SetDivisor(divisor);
+    return vc.GetOutputValueAtDivided(eff_pos, startMS, endMS);
 }
 
 bool MovingHeadEffect::GetHeadStartPosition(const std::string& mh_settings, int loc, long effStartMS, long effEndMS, float& pan, float& tilt)
@@ -990,9 +978,7 @@ bool MovingHeadEffect::GetHeadStartPosition(const std::string& mh_settings, int 
         } else if (cmd_type == "PatternRotation") {
             pattern_rotation = atof(settings.c_str());
         } else if (cmd_type == "PatternRotation VC") {
-            ValueCurve vc(settings);
-            vc.SetLimits(MOVING_HEAD_PATTERN_ROTATION_MIN, MOVING_HEAD_PATTERN_ROTATION_MAX);
-            pattern_rotation = vc.GetOutputValueAtDivided(eff_pos, effStartMS, effEndMS);
+            pattern_rotation = EvalCurve(settings, MOVING_HEAD_PATTERN_ROTATION_MIN, MOVING_HEAD_PATTERN_ROTATION_MAX, 1, eff_pos, effStartMS, effEndMS);
         } else if (cmd_type == "PatternStartOffset") {
             pattern_start_offset = atof(settings.c_str());
         } else if (cmd_type == "PatternPhaseOffset") {
@@ -1010,23 +996,15 @@ bool MovingHeadEffect::GetHeadStartPosition(const std::string& mh_settings, int 
         } else if (cmd_type == "Groupings") {
             groupings = atoi(settings.c_str());
         } else if (cmd_type == "Groupings VC") {
-            ValueCurve vc(settings);
-            vc.SetLimits(MOVING_HEAD_GROUP_MIN, MOVING_HEAD_GROUP_MAX);
-            groupings = vc.GetOutputValueAtDivided(eff_pos, effStartMS, effEndMS);
+            groupings = EvalCurve(settings, MOVING_HEAD_GROUP_MIN, MOVING_HEAD_GROUP_MAX, 1, eff_pos, effStartMS, effEndMS);
         } else if (cmd_type == "TimeOffset") {
             time_offset = atof(settings.c_str());
         } else if (cmd_type == "PathScale") {
             path_scale = atof(settings.c_str());
         } else if (cmd_type == "TimeOffset VC") {
-            ValueCurve vc(settings);
-            vc.SetLimits(MOVING_HEAD_TIME_MIN, MOVING_HEAD_TIME_MAX);
-            vc.SetDivisor(MOVING_HEAD_DIVISOR);
-            time_offset = vc.GetOutputValueAtDivided(eff_pos, effStartMS, effEndMS);
+            time_offset = EvalCurve(settings, MOVING_HEAD_TIME_MIN, MOVING_HEAD_TIME_MAX, MOVING_HEAD_DIVISOR, eff_pos, effStartMS, effEndMS);
         } else if (cmd_type == "PathScale VC") {
-            ValueCurve vc(settings);
-            vc.SetLimits(MOVING_HEAD_SCALE_MIN, MOVING_HEAD_SCALE_MAX);
-            vc.SetDivisor(MOVING_HEAD_DIVISOR);
-            path_scale = vc.GetOutputValueAtDivided(eff_pos, effStartMS, effEndMS);
+            path_scale = EvalCurve(settings, MOVING_HEAD_SCALE_MIN, MOVING_HEAD_SCALE_MAX, MOVING_HEAD_DIVISOR, eff_pos, effStartMS, effEndMS);
         }
         // Color/Wheel/Dimmer/AutoShutter/Shutter commands don't affect Pan/Tilt; skipped.
     }

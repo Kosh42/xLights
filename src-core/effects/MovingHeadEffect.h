@@ -222,6 +222,7 @@ protected:
     xlColor GetMultiColorBlend(double eff_pos, const std::vector<std::string>& colors, RenderBuffer &buffer);
     xlColor GetWheelColor(double eff_pos, const std::vector<std::string>& colors);
     static void GetValueCurvePosition(float& position, const std::string& settings, double eff_pos, long startMS, long endMS);
+    static float EvalCurve(const std::string& settings, float min, float max, float divisor, double eff_pos, long startMS, long endMS);
     static void CalculatePosition(int location, float& position, std::vector<std::string>& heads, int groupings, float offset, float& delta );
 public:
     // Public so preset preview UI (e.g. MHPatternPresetBitmapButton) can trace
