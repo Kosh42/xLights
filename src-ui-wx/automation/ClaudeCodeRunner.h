@@ -59,6 +59,7 @@ public:
 private:
     friend class ClaudeCodeProcess;
     void Poll();
+    void FeedStdin();
     void Drain(bool final);
     void ProcessEnded(int status);
     void Line(const std::string& line, bool isErr);
@@ -69,4 +70,8 @@ private:
     Callbacks _cb;
     std::string _outBuf;
     std::string _errBuf;
+    std::string _stdin;
+    size_t _stdinPos = 0;
+    bool _stdinOpen = false;
+    int _stdinStalls = 0;
 };

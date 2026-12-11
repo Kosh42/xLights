@@ -473,8 +473,8 @@ void ClaudeCommandBar::Finished(int code) {
         }
         if (_stderr.find("login") != std::string::npos || _stderr.find("auth") != std::string::npos) {
             Append("Claude Code isn't signed in on this computer: open a terminal, run claude, and sign in with your Claude account.");
-        } else if (code != 0) {
-            Append(wxString::Format("Claude Code ended without an answer (exit code %d).", code));
+        } else {
+            Append(wxString::Format("Claude Code ended without an answer (exit code %d). Your request wasn't carried out; try sending it again.", code));
         }
     }
     UpdateButtons();

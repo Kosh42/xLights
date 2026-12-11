@@ -20,6 +20,7 @@
 
 #include <log.h>
 
+#include <algorithm>
 #include <chrono>
 
 #include "utils/ExternalHooks.h"
@@ -213,14 +214,44 @@ bool ClaudeCodeRunner::Start(const std::vector<std::string>& args, const std::st
     }
     spdlog::info("Claude Code started: {} (pid {})", exe, _pid);
 
-    if (wxOutputStream* in = _process->GetOutputStream()) {
-        if (!stdinText.empty()) {
-            in->Write(stdinText.data(), stdinText.size());
+    // The child's stdin pipe can take only part of a large input (a pasted
+    // picture is megabytes of base64) per write on Windows, so the rest goes
+    // in as it drains; stdin is closed only once all of it is in.
+    _stdin = stdinText;
+    _stdinPos = 0;
+    _stdinOpen = true;
+    _stdinStalls = 0;
+    FeedStdin();
+    _timer.Start(20);
+    return true;
+}
+
+void ClaudeCodeRunner::FeedStdin() {
+    if (!_stdinOpen || _process == nullptr) {
+        return;
+    }
+    wxOutputStream* in = _process->GetOutputStream();
+    while (in != nullptr && _stdinPos < _stdin.size()) {
+        const size_t chunk = std::min<size_t>(64 * 1024, _stdin.size() - _stdinPos);
+        in->Write(_stdin.data() + _stdinPos, chunk);
+        const size_t n = in->LastWrite();
+        if (n == 0) {
+            // Full for now: try again on the next tick. A child that never
+            // reads (it failed to start properly) is given up on after ~60 s.
+            if (++_stdinStalls > 3000) {
+                spdlog::warn("Claude Code stopped reading its input ({} of {} bytes sent)", _stdinPos, _stdin.size());
+                if (_cb.onStderr) _cb.onStderr("Claude Code stopped reading the request (" + std::to_string(_stdinPos) + " of " + std::to_string(_stdin.size()) + " bytes sent).");
+                break;
+            }
+            return;
         }
+        _stdinStalls = 0;
+        _stdinPos += n;
     }
     _process->CloseOutput();
-    _timer.Start(50);
-    return true;
+    _stdinOpen = false;
+    _stdin.clear();
+    _stdin.shrink_to_fit();
 }
 
 void ClaudeCodeRunner::Stop() {
@@ -236,6 +267,7 @@ void ClaudeCodeRunner::Stop() {
 }
 
 void ClaudeCodeRunner::Poll() {
+    FeedStdin();
     Drain(false);
 }
 
@@ -294,6 +326,8 @@ void ClaudeCodeRunner::Line(const std::string& line, bool isErr) {
 void ClaudeCodeRunner::ProcessEnded(int status) {
     _timer.Stop();
     Drain(true);
+    _stdinOpen = false;
+    _stdin.clear();
     _process = nullptr;
     _pid = 0;
     spdlog::info("Claude Code ended with status {}", status);
