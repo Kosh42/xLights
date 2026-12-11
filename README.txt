@@ -18,7 +18,8 @@ XLIGHTS/NUTCRACKER RELEASE NOTES
     -enh (Kosh)                  Claude bar along the bottom of the main window (Tools > Claude Bar): type
                                  directions and Claude carries them out through the automation (MCP)
                                  server, using the Claude Code program and the Claude account it is
-                                 signed in with on that computer
+                                 signed in with on that computer; paste screenshots into it to show
+                                 Claude what you mean, and a Working / Idle light shows its state
     -enh (Kosh)                  AI service "Claude Code": palettes, prompts and import mapping through
                                  the Claude Code program, with no API key
     -enh (dkulp)                 DMX moving heads: zoom, iris, focus and frost channels and shutter ranges

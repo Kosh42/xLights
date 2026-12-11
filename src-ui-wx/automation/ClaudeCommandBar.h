@@ -18,8 +18,11 @@
 
 #include <wx/panel.h>
 
+#include <wx/timer.h>
+
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "nlohmann/json.hpp"
 
@@ -28,6 +31,7 @@ class ClaudeCodeRunner;
 class wxTextCtrl;
 class wxButton;
 class wxStaticText;
+class wxImage;
 
 class ClaudeCommandBar : public wxPanel {
 public:
@@ -50,6 +54,10 @@ private:
     bool EnsureAutomationServer();
     std::string WriteMcpConfig();
     std::string ContextLine() const;
+    bool PasteImages();             // true when the clipboard held images
+    void AddImage(const wxImage& img);
+    void UpdateImageButton();
+    void UpdateIndicator();
 
     xLightsFrame* _frame;
     std::unique_ptr<ClaudeCodeRunner> _runner;
@@ -60,6 +68,11 @@ private:
     wxButton* _newChat = nullptr;
     wxButton* _toggleLog = nullptr;
     wxStaticText* _status = nullptr;
+    wxButton* _images = nullptr;      // "2 images x": click to drop them
+    wxStaticText* _indicator = nullptr; // Working / Idle, bottom right
+    wxTimer _pulse;
+    bool _pulseOn = false;
+    std::vector<std::string> _pendingImages; // base64 PNG, sent with the next request
 
     std::string _sessionId;      // Claude Code conversation, for --resume
     std::string _sessionShowDir; // the show folder that conversation is about

@@ -16,6 +16,11 @@
 #include "utils/UtilFunctions.h"
 
 #include <wx/aui/aui.h>
+#include <wx/base64.h>
+#include <wx/clipbrd.h>
+#include <wx/dataobj.h>
+#include <wx/image.h>
+#include <wx/mstream.h>
 #include <wx/button.h>
 #include <wx/config.h>
 #include <wx/filename.h>
@@ -28,6 +33,8 @@
 #include <wx/textfile.h>
 
 #include <log.h>
+
+#include <algorithm>
 
 namespace {
 // Sent once, at the start of a conversation (Claude Code keeps it for
@@ -50,6 +57,8 @@ const char* kSystemPrompt =
     "- Each edit command is one undo step; prefer one editEffects call with many effects over many small calls.\n"
     "- Check your work visually with exportFrame or exportClip when it helps, and say if something looks wrong.\n"
     "- Never save, render or upload unless asked.\n"
+    "- The user may paste pictures (screenshots of xLights, often marked up) with a message: use them to see which models, "
+    "effects or times they mean.\n"
     "\n"
     "Common jobs:\n"
     "- Mapping a sequence (importing another sequence, .xsq / .xsqz / .zip): previewImport the file, build the mapping from "
@@ -65,7 +74,16 @@ const char* kSystemPrompt =
     "and Edit can create or change files inside it only (such as CLAUDE.md). Never edit .xsq, .xml or other xLights files "
     "directly; change the show through the xlights tools. Ask the user for the path of a file outside the show folder.";
 
+std::string AutomationSafeDump(const nlohmann::json& j) {
+    return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
 const wxColour kStatusGrey(0x80, 0x80, 0x80);
+const wxColour kIdleGreen(0x2E, 0x9E, 0x44);
+const wxColour kWorkingAmber(0xE0, 0x8A, 0x00);
+constexpr int kMaxImages = 5;
+// The API scales larger images down anyway; sending them smaller keeps the request light.
+constexpr int kMaxImageSide = 1568;
 } // namespace
 
 ClaudeCommandBar::ClaudeCommandBar(wxWindow* parent, xLightsFrame* frame) :
@@ -94,7 +112,13 @@ ClaudeCommandBar::ClaudeCommandBar(wxWindow* parent, xLightsFrame* frame) :
     row->Add(_toggleLog, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(2));
     _status = new wxStaticText(this, wxID_ANY, wxEmptyString);
     _status->SetForegroundColour(kStatusGrey);
-    row->Add(_status, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(4));
+    row->Add(_status, 1, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(4));
+    _images = new wxButton(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+    _images->SetToolTip("Pictures pasted with Ctrl+V go with your next message. Click to remove them.");
+    _images->Hide();
+    row->Add(_images, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(2));
+    _indicator = new wxStaticText(this, wxID_ANY, wxEmptyString);
+    row->Add(_indicator, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(6));
     top->Add(row, 0, wxEXPAND);
 
     SetSizer(top);
@@ -109,13 +133,29 @@ ClaudeCommandBar::ClaudeCommandBar(wxWindow* parent, xLightsFrame* frame) :
         }
         e.DoAllowNextEvent();
     };
-    _input->Bind(wxEVT_CHAR_HOOK, keepKeys);
+    _input->Bind(wxEVT_CHAR_HOOK, [this, keepKeys](wxKeyEvent& e) {
+        const bool paste = ((e.GetKeyCode() == 'V' && (e.ControlDown() || e.CmdDown()) && !e.AltDown()) ||
+                            (e.GetKeyCode() == WXK_INSERT && e.ShiftDown()));
+        if (paste && PasteImages()) {
+            return; // the picture is attached; don't paste anything as text
+        }
+        keepKeys(e);
+    });
     _log->Bind(wxEVT_CHAR_HOOK, keepKeys);
     _input->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&) { OnSend(); });
     _send->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnSend(); });
     _stop->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnStop(); });
     _newChat->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnNewChat(); });
     _toggleLog->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnToggleLog(); });
+    _images->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+        _pendingImages.clear();
+        UpdateImageButton();
+    });
+    _pulse.SetOwner(this);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+        _pulseOn = !_pulseOn;
+        UpdateIndicator();
+    }, _pulse.GetId());
     UpdateButtons();
 }
 
@@ -130,8 +170,101 @@ void ClaudeCommandBar::UpdateButtons() {
     _send->Enable(!running);
     _stop->Enable(running);
     _newChat->Enable(!running && !_sessionId.empty());
-    _status->SetLabel(running ? "Claude is working..." : wxString());
+    if (!running) {
+        _status->SetLabel(wxString());
+    }
+    if (running && !_pulse.IsRunning()) {
+        _pulse.Start(500);
+    } else if (!running) {
+        _pulse.Stop();
+        _pulseOn = false;
+    }
+    UpdateIndicator();
     Layout();
+}
+
+void ClaudeCommandBar::UpdateIndicator() {
+    const bool running = _runner->IsRunning();
+    if (running) {
+        _indicator->SetForegroundColour(kWorkingAmber);
+        _indicator->SetLabel(wxString(_pulseOn ? L"\u25CB Working" : L"\u25CF Working"));
+        _indicator->SetToolTip("Claude is working on your request");
+    } else {
+        _indicator->SetForegroundColour(kIdleGreen);
+        _indicator->SetLabel(wxString(L"\u25CF Idle"));
+        _indicator->SetToolTip("Claude is ready for your next request");
+    }
+    _indicator->Refresh();
+}
+
+void ClaudeCommandBar::UpdateImageButton() {
+    if (_pendingImages.empty()) {
+        _images->Hide();
+    } else {
+        _images->SetLabel(wxString::Format(L"%d picture%s \u2715", (int)_pendingImages.size(), _pendingImages.size() == 1 ? "" : "s"));
+        _images->Show();
+    }
+    Layout();
+}
+
+void ClaudeCommandBar::AddImage(const wxImage& src) {
+    if (!src.IsOk()) {
+        return;
+    }
+    if ((int)_pendingImages.size() >= kMaxImages) {
+        Append(wxString::Format("Only %d pictures can go with one message.", kMaxImages));
+        return;
+    }
+    wxImage img = src;
+    const int longest = std::max(img.GetWidth(), img.GetHeight());
+    if (longest > kMaxImageSide) {
+        const double scale = (double)kMaxImageSide / longest;
+        img.Rescale(std::max(1, (int)(img.GetWidth() * scale)), std::max(1, (int)(img.GetHeight() * scale)), wxIMAGE_QUALITY_HIGH);
+    }
+    if (wxImage::FindHandler(wxBITMAP_TYPE_PNG) == nullptr) {
+        wxImage::AddHandler(new wxPNGHandler());
+    }
+    wxMemoryOutputStream out;
+    if (!img.SaveFile(out, wxBITMAP_TYPE_PNG)) {
+        Append("Couldn't attach that picture.");
+        return;
+    }
+    const size_t len = out.GetLength();
+    std::vector<char> bytes(len);
+    out.CopyTo(bytes.data(), len);
+    _pendingImages.push_back(wxBase64Encode(bytes.data(), len).ToStdString());
+    UpdateImageButton();
+}
+
+bool ClaudeCommandBar::PasteImages() {
+    if (!wxTheClipboard->Open()) {
+        return false;
+    }
+    bool used = false;
+    if (wxTheClipboard->IsSupported(wxDF_BITMAP)) {
+        wxBitmapDataObject data;
+        if (wxTheClipboard->GetData(data) && data.GetBitmap().IsOk()) {
+            AddImage(data.GetBitmap().ConvertToImage());
+            used = true;
+        }
+    } else if (wxTheClipboard->IsSupported(wxDF_FILENAME)) {
+        // Picture files copied in File Explorer.
+        wxFileDataObject files;
+        if (wxTheClipboard->GetData(files)) {
+            for (const auto& f : files.GetFilenames()) {
+                const wxString ext = wxFileName(f).GetExt().Lower();
+                if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "gif" || ext == "webp") {
+                    wxImage img;
+                    if (img.LoadFile(f)) {
+                        AddImage(img);
+                        used = true;
+                    }
+                }
+            }
+        }
+    }
+    wxTheClipboard->Close();
+    return used;
 }
 
 void ClaudeCommandBar::ShowLog(bool show) {
@@ -229,7 +362,7 @@ void ClaudeCommandBar::OnSend() {
     }
 
     std::vector<std::string> args = {
-        "-p", "--output-format", "stream-json", "--verbose",
+        "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
         "--mcp-config", mcpConfig, "--strict-mcp-config",
         "--tools", "Read,Glob,Grep,Write,Edit",
         "--allowedTools", "mcp__xlights,Read,Glob,Grep",
@@ -261,12 +394,26 @@ void ClaudeCommandBar::OnSend() {
     _gotResult = false;
     std::string error;
     Append("\n> " + text);
-    if (!_runner->Start(args, ContextLine() + text.ToStdString(wxConvUTF8), showDir, cb, error)) {
+    // One user message on stdin, so pasted pictures can go with the text.
+    nlohmann::json content = nlohmann::json::array();
+    // A slash command (/init, /compact...) must start the message to be run as one.
+    const std::string typed = text.ToStdString(wxConvUTF8);
+    content.push_back({ { "type", "text" }, { "text", typed.rfind("/", 0) == 0 ? typed : ContextLine() + typed } });
+    for (const auto& b64 : _pendingImages) {
+        content.push_back({ { "type", "image" }, { "source", { { "type", "base64" }, { "media_type", "image/png" }, { "data", b64 } } } });
+    }
+    nlohmann::json msg = { { "type", "user" }, { "message", { { "role", "user" }, { "content", content } } } };
+    if (!_pendingImages.empty()) {
+        Append(wxString::Format("  (with %d picture%s)", (int)_pendingImages.size(), _pendingImages.size() == 1 ? "" : "s"));
+    }
+    if (!_runner->Start(args, AutomationSafeDump(msg) + "\n", showDir, cb, error)) {
         Append(wxString::FromUTF8(error));
         UpdateButtons();
         return;
     }
     _sessionShowDir = showDir;
+    _pendingImages.clear();
+    UpdateImageButton();
     _input->Clear();
     UpdateButtons();
 }
