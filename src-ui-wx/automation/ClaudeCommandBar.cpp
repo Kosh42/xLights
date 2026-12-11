@@ -61,8 +61,9 @@ const char* kSystemPrompt =
     "- Adding new models to a sequence: addRows to bring the model into the sequence if needed, find props of a similar type "
     "or position, and give the new model effects in the same style and timing (copyEffects then adjust, or new editEffects), "
     "so it looks like it was always part of the show.\n"
-    "Files: the working folder is the show folder; the Read, Glob and Grep tools can look for sequences there. Ask the user "
-    "for the path of a file outside it.";
+    "Files: the working folder is the show folder; the Read, Glob and Grep tools can look for sequences there, and Write "
+    "and Edit can create or change files inside it only (such as CLAUDE.md). Never edit .xsq, .xml or other xLights files "
+    "directly; change the show through the xlights tools. Ask the user for the path of a file outside the show folder.";
 
 const wxColour kStatusGrey(0x80, 0x80, 0x80);
 } // namespace
@@ -230,8 +231,11 @@ void ClaudeCommandBar::OnSend() {
     std::vector<std::string> args = {
         "-p", "--output-format", "stream-json", "--verbose",
         "--mcp-config", mcpConfig, "--strict-mcp-config",
-        "--tools", "Read,Glob,Grep",
+        "--tools", "Read,Glob,Grep,Write,Edit",
         "--allowedTools", "mcp__xlights,Read,Glob,Grep",
+        // Writes and edits are approved only inside the working directory (the
+        // show folder); anything else would need a prompt, which -p refuses.
+        "--permission-mode", "acceptEdits",
     };
     wxString model;
     wxConfigBase::Get()->Read("ClaudeCodeModel", &model, "");
