@@ -32,6 +32,7 @@ class wxTextCtrl;
 class wxButton;
 class wxStaticText;
 class wxImage;
+class wxChoice;
 
 class ClaudeCommandBar : public wxPanel {
 public:
@@ -40,6 +41,8 @@ public:
 
     static const char* PaneName() { return "ClaudeBar"; }
     void FocusInput();
+    // Picks up the model / effort saved in the settings (Tools > Claude Code Settings).
+    void LoadModelSettings();
 
 private:
     void OnSend();
@@ -67,6 +70,9 @@ private:
     wxButton* _stop = nullptr;
     wxButton* _newChat = nullptr;
     wxButton* _toggleLog = nullptr;
+    wxChoice* _model = nullptr;
+    wxChoice* _effort = nullptr;
+    std::string _lastModel; // what Claude Code said it ran on, to report changes
     wxStaticText* _status = nullptr;
     wxButton* _images = nullptr;      // "2 images x": click to drop them
     wxStaticText* _indicator = nullptr; // Working / Idle, bottom right

@@ -22,6 +22,7 @@
 #include <wx/image.h>
 #include <wx/mstream.h>
 #include <wx/button.h>
+#include <wx/choice.h>
 #include <wx/config.h>
 #include <wx/filename.h>
 #include <wx/msgdlg.h>
@@ -35,6 +36,7 @@
 #include <log.h>
 
 #include <algorithm>
+#include <iterator>
 
 namespace {
 // Sent once, at the start of a conversation (Claude Code keeps it for
@@ -78,6 +80,22 @@ std::string AutomationSafeDump(const nlohmann::json& j) {
     return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
+// Claude Code's aliases follow the newest model of each kind, so they don't go stale.
+// Fable is left out: in -p mode Claude Code bills it to usage credits without asking.
+struct ModelChoice {
+    const char* label;
+    const char* value; // "" = Claude Code's default
+    const char* tip;
+};
+const ModelChoice kModels[] = {
+    { "Default model", "", "The model Claude Code uses by default on your plan" },
+    { "Haiku", "haiku", "Fastest and lightest on your usage; fine for small, clear jobs" },
+    { "Sonnet", "sonnet", "Good balance for most sequencing work" },
+    { "Opus", "opus", "Most capable, uses your plan's limits fastest" },
+};
+const char* const kEfforts[] = { "", "low", "medium", "high" };
+const char* const kEffortLabels[] = { "Default effort", "Low effort", "Medium effort", "High effort" };
+
 const wxColour kStatusGrey(0x80, 0x80, 0x80);
 const wxColour kIdleGreen(0x2E, 0x9E, 0x44);
 const wxColour kWorkingAmber(0xE0, 0x8A, 0x00);
@@ -110,6 +128,15 @@ ClaudeCommandBar::ClaudeCommandBar(wxWindow* parent, xLightsFrame* frame) :
     row->Add(_newChat, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(2));
     _toggleLog = new wxButton(this, wxID_ANY, "Show Log", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
     row->Add(_toggleLog, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(2));
+    _model = new wxChoice(this, wxID_ANY);
+    _model->SetToolTip("Model for your next message. Lighter models use less of your plan's usage. Takes effect on the next message; the conversation carries on.");
+    row->Add(_model, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(2));
+    _effort = new wxChoice(this, wxID_ANY);
+    for (const char* l : kEffortLabels) {
+        _effort->Append(l);
+    }
+    _effort->SetToolTip("How hard Claude thinks before acting. Lower effort uses less of your plan's usage.");
+    row->Add(_effort, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(2));
     _status = new wxStaticText(this, wxID_ANY, wxEmptyString);
     _status->SetForegroundColour(kStatusGrey);
     row->Add(_status, 1, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(4));
@@ -147,6 +174,21 @@ ClaudeCommandBar::ClaudeCommandBar(wxWindow* parent, xLightsFrame* frame) :
     _stop->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnStop(); });
     _newChat->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnNewChat(); });
     _toggleLog->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnToggleLog(); });
+    _model->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+        const int sel = _model->GetSelection();
+        wxString value;
+        if (sel >= 0 && sel < (int)std::size(kModels)) {
+            value = kModels[sel].value;
+        } else if (sel >= 0) {
+            value = _model->GetString(sel); // a custom model from the settings
+        }
+        wxConfigBase::Get()->Write("ClaudeCodeModel", value);
+    });
+    _effort->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+        const int sel = _effort->GetSelection();
+        wxConfigBase::Get()->Write("ClaudeCodeEffort", wxString(sel > 0 ? kEfforts[sel] : ""));
+    });
+    LoadModelSettings();
     _images->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
         _pendingImages.clear();
         UpdateImageButton();
@@ -163,6 +205,34 @@ ClaudeCommandBar::~ClaudeCommandBar() = default;
 
 void ClaudeCommandBar::FocusInput() {
     _input->SetFocus();
+}
+
+void ClaudeCommandBar::LoadModelSettings() {
+    wxString model;
+    wxConfigBase::Get()->Read("ClaudeCodeModel", &model, "");
+    _model->Clear();
+    int sel = -1;
+    for (size_t i = 0; i < std::size(kModels); ++i) {
+        _model->Append(kModels[i].label);
+        if (model.IsSameAs(kModels[i].value, false)) {
+            sel = (int)i;
+        }
+    }
+    if (sel < 0) {
+        sel = _model->Append(model); // a full model name typed in the settings
+    }
+    _model->SetSelection(sel);
+
+    wxString effort;
+    wxConfigBase::Get()->Read("ClaudeCodeEffort", &effort, "");
+    int esel = 0;
+    for (size_t i = 1; i < std::size(kEfforts); ++i) {
+        if (effort.IsSameAs(kEfforts[i], false)) {
+            esel = (int)i;
+        }
+    }
+    _effort->SetSelection(esel);
+    Layout();
 }
 
 void ClaudeCommandBar::UpdateButtons() {
@@ -376,6 +446,12 @@ void ClaudeCommandBar::OnSend() {
         args.push_back("--model");
         args.push_back(model.ToStdString());
     }
+    wxString effort;
+    wxConfigBase::Get()->Read("ClaudeCodeEffort", &effort, "");
+    if (!effort.IsEmpty()) {
+        args.push_back("--effort");
+        args.push_back(effort.ToStdString());
+    }
     if (_sessionId.empty()) {
         args.push_back("--append-system-prompt");
         args.push_back(kSystemPrompt);
@@ -435,6 +511,11 @@ void ClaudeCommandBar::HandleEvent(const nlohmann::json& j) {
         _sessionId = j["session_id"].get<std::string>();
     }
     if (type == "system" && j.value("subtype", "") == "init") {
+        const std::string runModel = j.value("model", std::string());
+        if (!runModel.empty() && runModel != _lastModel) {
+            Append("  (model: " + wxString::FromUTF8(runModel) + ")");
+            _lastModel = runModel;
+        }
         if (j.contains("mcp_servers") && j["mcp_servers"].is_array()) {
             for (const auto& s : j["mcp_servers"]) {
                 if (s.value("name", "") == "xlights" && s.value("status", "") != "connected") {
@@ -544,9 +625,13 @@ void xLightsFrame::OnClaudeCodeSettings() {
 
     wxString model;
     config->Read("ClaudeCodeModel", &model, "");
-    wxTextEntryDialog modelDlg(this, "Model for Claude to use (for example opus, sonnet or fable). Leave empty for Claude Code's default.",
+    wxTextEntryDialog modelDlg(this, "Model for Claude to use (haiku, sonnet, opus or a full model name). Leave empty for Claude Code's default. "
+                                     "The choice in the Claude bar sets this too.",
                                "Claude Code Settings", model);
     if (modelDlg.ShowModal() == wxID_OK) {
         config->Write("ClaudeCodeModel", modelDlg.GetValue().Trim().Trim(false));
+        if (_claudeBar != nullptr) {
+            _claudeBar->LoadModelSettings();
+        }
     }
 }
