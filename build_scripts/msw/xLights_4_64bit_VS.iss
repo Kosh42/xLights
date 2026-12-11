@@ -56,10 +56,19 @@ UninstallDisplayIcon={app}\{#MyTitleName}.exe
 Compression=lzma2
 SolidCompression=yes
 OutputDir=output
+#ifdef CLAUDEBAR
+OutputBaseFilename={#MyTitleName}{#Bits}_{#Year}_{#Version}{#Other}_ClaudeBar
+InfoAfterFile=claude\ClaudeBarSetup.txt
+#else
 OutputBaseFilename={#MyTitleName}{#Bits}_{#Year}_{#Version}{#Other}
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "Do you want to create desktop icon?"; Flags: checkablealone
+#ifdef CLAUDEBAR
+; ISCC.exe /DCLAUDEBAR: personal build with the Claude bar, which needs Claude Code.
+Name: "claudecode"; Description: "Install Claude Code (skipped if already installed)"; GroupDescription: "Claude bar (uses your Claude account):"
+#endif
 
 [Files]
 #ifdef CMAKEBUILD
@@ -149,16 +158,32 @@ Source: "../../README.txt";  DestDir: "{app}"; Flags: isreadme
 
 ; VC++ Redistributable
 Source: "vcredist/VC_redist.x64.exe"; DestDir: {tmp}; Flags: deleteafterinstall
+#ifdef CLAUDEBAR
+Source: "claude/InstallClaudeCode.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "claude/ClaudeSignIn.cmd";      DestDir: "{app}"; Flags: ignoreversion
+Source: "claude/ClaudeBarSetup.txt";    DestDir: "{app}"; Flags: ignoreversion
+#endif
 
 [Icons]
 Name: "{group}\xLights64"; Filename: "{app}\xLights.EXE"; WorkingDir: "{app}"
 Name: "{commondesktop}\xLights64"; Filename: "{app}\xLights.EXE";   WorkingDir: "{app}"; Tasks: desktopicon ;   IconFilename: "{app}\xLights64.ico";
+#ifdef CLAUDEBAR
+Name: "{group}\Sign in to Claude Code"; Filename: "{app}\ClaudeSignIn.cmd"; WorkingDir: "{app}"
+Name: "{group}\Claude bar setup"; Filename: "{app}\ClaudeBarSetup.txt"
+#endif
 
 [Run]
 Filename: {tmp}\VC_redist.x64.exe; \
     Parameters: "/q /passive /norestart /Q:a /c:""msiexec /q /i vcredist.msi"""; \
     StatusMsg: "Installing VC++ Redistributables..."
 
+#ifdef CLAUDEBAR
+; As the user who ran Setup: Claude Code installs into their own profile.
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\InstallClaudeCode.ps1"""; \
+    StatusMsg: "Installing Claude Code..."; Tasks: claudecode; Flags: runasoriginaluser waituntilterminated
+Filename: "{cmd}"; Parameters: "/k ""{app}\ClaudeSignIn.cmd"""; Description: "Sign in to Claude Code now (needed once for the Claude bar)"; \
+    Flags: postinstall runasoriginaluser nowait skipifsilent
+#endif
 Filename: "{app}\xLights.exe"; Description: "Launch application"; Flags: postinstall nowait skipifsilent
 
 [Registry]

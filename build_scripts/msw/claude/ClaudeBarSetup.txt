@@ -1,0 +1,29 @@
+Claude bar setup
+================
+
+The Claude bar along the bottom of xLights uses Claude Code and the Claude
+account it is signed in with on this computer (your Claude subscription, no
+API key).
+
+If you ticked "Install Claude Code", it is already installed. To sign in,
+tick "Sign in to Claude Code now" on the next page, or later use the
+"Sign in to Claude Code" shortcut in the xLights Start menu folder.
+
+To do it by hand instead, copy and paste these into PowerShell:
+
+1. Install Claude Code:
+
+    irm https://claude.ai/install.ps1 | iex
+
+2. Open a NEW PowerShell window and sign in:
+
+    claude
+
+   Sign in with your Claude account when it asks, then type /exit.
+
+3. Check it works:
+
+    claude --version
+
+Then start xLights and type into the Claude bar at the bottom of the window
+(Tools > Claude Bar shows it if it is hidden).
