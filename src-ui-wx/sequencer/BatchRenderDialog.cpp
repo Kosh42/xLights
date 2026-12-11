@@ -24,6 +24,7 @@
 //*)
 
 #include <wx/dir.h>
+#include <wx/filename.h>
 #include <wx/menu.h>
 #include <wx/time.h>
 
@@ -51,6 +52,7 @@ const wxWindowID BatchRenderDialog::ID_CHOICE_FOLDER = wxNewId();
 const wxWindowID BatchRenderDialog::ID_STATICTEXT1 = wxNewId();
 const wxWindowID BatchRenderDialog::ID_TEXTCTRL1 = wxNewId();
 const wxWindowID BatchRenderDialog::ID_CHECKBOX1 = wxNewId();
+const wxWindowID BatchRenderDialog::ID_CHECKBOX_VALIDATE_ASSETS = wxNewId();
 const wxWindowID BatchRenderDialog::ID_PANEL_HOLDER = wxNewId();
 const wxWindowID BatchRenderDialog::ID_BUTTON1 = wxNewId();
 const wxWindowID BatchRenderDialog::ID_BUTTON2 = wxNewId();
@@ -61,6 +63,7 @@ const long BatchRenderDialog::ID_MNU_SELECTNONE = wxNewId();
 const long BatchRenderDialog::ID_MNU_SELECTHIGH = wxNewId();
 const long BatchRenderDialog::ID_MNU_DESELECTHIGH = wxNewId();
 const long BatchRenderDialog::ID_MNU_SELECTFPP = wxNewId();
+const long BatchRenderDialog::ID_MNU_SELECTFOLDER = wxNewId();
 
 #define SORT_SEQ_NAME_COL 0
 #define SORT_SEQ_TIME_COL 1
@@ -104,6 +107,11 @@ BatchRenderDialog::BatchRenderDialog(wxWindow* parent, OutputManager* outputMana
 	CheckBox_ForceHighDefinition = new wxCheckBox(this, ID_CHECKBOX1, _("Force High Definition"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_CHECKBOX1"));
 	CheckBox_ForceHighDefinition->SetValue(true);
 	FlexGridSizer2->Add(CheckBox_ForceHighDefinition, 1, wxALL|wxEXPAND, 5);
+	FlexGridSizer2->Add(-1,-1,1, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
+	CheckBox_ValidateAssets = new wxCheckBox(this, ID_CHECKBOX_VALIDATE_ASSETS, _("Check for Missing/Relocated Files"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_CHECKBOX_VALIDATE_ASSETS"));
+	CheckBox_ValidateAssets->SetValue(true);
+	CheckBox_ValidateAssets->SetToolTip(_("Check each sequence for missing or relocated referenced files as it renders and list them in the Issues column of the render progress window"));
+	FlexGridSizer2->Add(CheckBox_ValidateAssets, 1, wxALL|wxEXPAND, 5);
 	FlexGridSizer1->Add(FlexGridSizer2, 1, wxALL|wxEXPAND, 5);
 	CheckListBoxHolder = new wxPanel(this, ID_PANEL_HOLDER, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL, _T("ID_PANEL_HOLDER"));
 	CheckListBoxHolder->SetMinSize(wxSize(150,200));
@@ -144,6 +152,7 @@ BatchRenderDialog::BatchRenderDialog(wxWindow* parent, OutputManager* outputMana
     auto seqSortCol = config->ReadLong("BatchRendererSortCol", SORT_SEQ_NAME_COL);
     auto seqSortOrder = config->ReadBool("BatchRendererSortOrder", true);
     CheckListBox_Sequences->SetSortColumn(seqSortCol, seqSortOrder);
+    CheckBox_ValidateAssets->SetValue(config->ReadBool("BatchRendererValidateAssets", true));
     FlexGridSizer1->Replace(CheckListBoxHolder, CheckListBox_Sequences, true);
 
     CheckListBoxHolder->Destroy();
@@ -164,6 +173,15 @@ void BatchRenderDialog::SequenceListPopup(wxTreeListEvent& event)
     mnu.Append(ID_MNU_SELECTNONE, "Select None");
     mnu.Append(ID_MNU_SELECTHIGH, "Select Highlighted");
     mnu.Append(ID_MNU_DESELECTHIGH, "Deselect Highlighted");
+
+    wxTreeListItem item = event.GetItem();
+    if (item.IsOk()) {
+        m_contextMenuFolder = wxFileName(CheckListBox_Sequences->GetItemText(item)).GetPath();
+        mnu.Append(ID_MNU_SELECTFOLDER, m_contextMenuFolder.IsEmpty()
+            ? "Select All In Root Folder"
+            : wxString::Format("Select All In \"%s\"", m_contextMenuFolder));
+    }
+
     mnu.Append(ID_MNU_SELECTFPP, "Select From FPP Playlist");
 
     mnu.Connect(wxEVT_MENU, (wxObjectEventFunction)&BatchRenderDialog::OnPopupCommand, nullptr, this);
@@ -189,6 +207,9 @@ void BatchRenderDialog::OnPopupCommand(wxCommandEvent& event) {
             CheckListBox_Sequences->CheckItem(item);
         } else if (id == ID_MNU_DESELECTHIGH && isChecked && isSelected) {
             CheckListBox_Sequences->UncheckItem(item);
+        } else if (id == ID_MNU_SELECTFOLDER && !isChecked &&
+                   wxFileName(CheckListBox_Sequences->GetItemText(item)).GetPath() == m_contextMenuFolder) {
+            CheckListBox_Sequences->CheckItem(item);
         }
         item = CheckListBox_Sequences->GetNextItem(item);
     }
@@ -557,6 +578,7 @@ void BatchRenderDialog::SaveSettings()
         config->Write("BatchRendererFolderSelection", FolderChoice->GetString(FolderChoice->GetSelection()));
         config->Write("BatchRendererSortCol", sortCol);
         config->Write("BatchRendererSortOrder", ascendingOrder);
+        config->Write("BatchRendererValidateAssets", CheckBox_ValidateAssets->IsChecked());
     }
     SaveWindowPosition("BatchRendererPos", this);
 }

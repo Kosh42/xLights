@@ -44,7 +44,47 @@ XLIGHTS/NUTCRACKER RELEASE NOTES
     -bug (dkulp)                 GDTF import: states on 16 bit channels got invalid colours
     -bug (ryanbuzzanca)          On macOS, saving an import mapping after loading one put the whole file path in the
                                  Save dialog's name field
+    -bug (ryanbuzzanca)          Importing several ElevenLabs .json timing files at once no longer
+                                 skips the rest of the files when one of them can't be opened
+    -bug (ryanbuzzanca)          Controller discovery could lose a DDP controller's description or channel count
+                                 when several controllers answered at once
+    -bug (ryanbuzzanca)          Turning on effect grid icon backgrounds while a Single Strand effect in
+                                 Skips mode was rendering could crash xLights
+    -bug (ryanbuzzanca)          A Keep XY submodel with an open-ended range such as "5-" crashed xLights,
+                                 and Keep XY submodels showed a start channel of 0
+    -bug (ryanbuzzanca)          A malformed rgb()/rgba() colour (e.g. "rgb(255,0" sent by an automation
+                                 or MCP client) crashed xLights; it is now treated as an unknown colour
+    -bug (ryanbuzzanca)          A custom model (hand-edited or from another tool) whose layers had
+                                 different row counts lost the extra rows of earlier layers on load
+    -bug (ryanbuzzanca)          AI services: a color palette reply missing a color's name or notes, an
+                                 AI auto-map reply missing a model name, or an OpenAI-compatible/Gemini
+                                 reply in an unexpected format could crash xLights; these now give a
+                                 partial result or an error
+    -bug (ryanbuzzanca)          A Sphere model with one node per strand (Nodes/String 1, or Strands/String
+                                 equal to Nodes/String) drew nothing in the layout and house previews
+    -bug (dkulp)                 Exporting such a Sphere as a custom 3D model could crash
+    -bug (ryanbuzzanca)          Typing "nan" as a dimming curve gamma (or loading a layout that has
+                                 it) no longer crashes xLights; it is treated as a gamma of 1.0
+    -bug (ryanbuzzanca)          Model groups using Horizontal or Vertical Stack - Scaled with an inactive
+                                 member squeezed the other models and left the end of the buffer unlit
+    -bug (ryanbuzzanca)          Waveform filters (Bass, Treble, Vocals, stems, ...) played mono audio
+                                 at the wrong speed and could crash on 5.1 / multichannel audio
+    -bug (ryanbuzzanca)          VU Meter, Music value curves and other audio-driven effects got invalid
+                                 audio levels from a silent (or very quiet) audio track
+    -bug (ryanbuzzanca)          After Frame Sync was turned on and then off, DDP output no longer marked frames
+                                 for display until xLights was restarted, so some DDP controllers stopped updating
+    -bug (dkulp)                 With Frame Sync on, DDP controllers on another subnet or network interface never got
+                                 the sync broadcast, so they were not told to display frames; they are now sent it directly
+    -bug (ryanbuzzanca)          States created when importing a GDTF fixture (colour wheel, gobo and
+                                 other channel sets) now work in the State effect instead of outputting
+                                 nothing
+    -bug (ryanbuzzanca)          Twinkly output read past the end of the frame for strings over 300 RGB pixels
+                                 and sent stray bytes after the real data in the last packet
+    -bug (ryanbuzzanca)          Opening a sequence with many models that are not in the layout again
+                                 offers to import it instead of asking to map each missing model
 
+    -bug (derwin12)              Audio files made from a song (Adjust Milliseconds, stems...) keep
+                                 its title, artist and album tags again (#7511)
     -bug (derwin12)              State names with capital letters (imported .xmodel or GDTF fixtures)
                                  never lit in the State effect; they are now lowercased on load (#7498)
     -bug (derwin12)              Preferences: a media/resource directory added while Save FSEQ File
@@ -58,6 +98,9 @@ XLIGHTS/NUTCRACKER RELEASE NOTES
                                  is kept instead of rewritten as a full path, a show without presets
                                  no longer "migrates" them, and a base show folder merge that changes
                                  nothing no longer counts as a change (#7505)
+    -enh (dkulp)                 Automation exportFrame / exportLayoutImage / exportClip draw the picture
+                                 with the house preview's own drawing on the GPU (pixel styles and
+                                 sizes, DMX fixtures, meshes); "renderer":"cpu" keeps the dots
     -bug (dkulp)                 Automation exportFrame / exportClip: the default dot size now follows
                                  the real spacing of a model's lights, so angled models (icicles on a
                                  roof pitch, "^" rooflines) are no longer drawn as overlapping blobs (#7507)
@@ -84,10 +127,19 @@ XLIGHTS/NUTCRACKER RELEASE NOTES
     -enh (scott)                 Batch render flags sequences with missing referenced files or
                                  relocated media as they render, shown in a new Issues column in
                                  the render progress window
+    -enh (scott)                 Batch Render dialog: "Check for Missing/Relocated Files" option (on by
+                                 default, remembered) to skip the per-sequence referenced file check,
+                                 which can be slow on network or cloud show folders
     -enh (scott)                 Model Group panel: layout/camera/grid size/preview/center offset
                                  settings moved under a collapsible "More Settings" section
                                  (remembered between sessions); the "Show ..." filter checkboxes for
                                  the models list stay always visible
+    -bug (dkulp)                 Windows installer: the setup program it unpacks while running, and the
+                                 uninstaller, are now signed so Smart App Control no longer blocks them
+    -bug (dkulp)                 Color curve dialog: loading a color curve file that can't be read no longer
+                                 crashes
+    -bug (dkulp)                 Uploading to a controller whose protocol is Player Only reports that it has
+                                 no outputs instead of crashing
 
 2026.22  December 8, 2026
 
