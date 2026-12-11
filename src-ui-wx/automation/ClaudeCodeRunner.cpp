@@ -175,12 +175,14 @@ bool ClaudeCodeRunner::Start(const std::vector<std::string>& args, const std::st
     env.env.erase("ANTHROPIC_API_KEY");
     // xLights started from inside a Claude Code session inherits its markers,
     // which make the child behave as a nested session (refusing file writes).
-    for (auto it = env.env.begin(); it != env.env.end();) {
-        if (it->first == "CLAUDECODE" || it->first.StartsWith("CLAUDE_CODE_")) {
-            it = env.env.erase(it);
-        } else {
-            ++it;
+    std::vector<wxString> nested;
+    for (const auto& kv : env.env) {
+        if (kv.first == "CLAUDECODE" || kv.first.StartsWith("CLAUDE_CODE_")) {
+            nested.push_back(kv.first);
         }
+    }
+    for (const auto& k : nested) {
+        env.env.erase(k);
     }
     // Let `claude` find node or git where the installers put them.
     wxString exeDir = wxFileName(wxString::FromUTF8(exe)).GetPath();
