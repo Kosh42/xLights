@@ -24,6 +24,9 @@
 #include <wx/button.h>
 #include <wx/choice.h>
 #include <wx/config.h>
+#include <wx/datetime.h>
+#include <wx/dcbuffer.h>
+#include <wx/utils.h>
 #include <wx/filename.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
@@ -36,6 +39,8 @@
 #include <log.h>
 
 #include <algorithm>
+#include <cmath>
+#include <ctime>
 #include <iterator>
 
 namespace {
@@ -104,6 +109,159 @@ constexpr int kMaxImages = 5;
 constexpr int kMaxImageSide = 1568;
 } // namespace
 
+// Two small gauges, "5h" and "wk", for the plan's 5-hour and weekly usage limits.
+// The numbers come only from the rate_limit_event messages Claude Code itself
+// prints in its stream-json output; nothing here talks to Claude's servers.
+class ClaudeUsageMeter : public wxWindow {
+public:
+    struct Window {
+        double used = -1;         // 0..1, or -1 when Claude Code hasn't reported it
+        std::string status;       // allowed / allowed_warning / rejected
+        long long resetsAt = 0;   // unix seconds
+    };
+
+    explicit ClaudeUsageMeter(wxWindow* parent) :
+        wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxFULL_REPAINT_ON_RESIZE) {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        Load("ClaudeUsage5h", _windows[0]);
+        Load("ClaudeUsageWeek", _windows[1]);
+        Bind(wxEVT_PAINT, &ClaudeUsageMeter::OnPaint, this);
+        Bind(wxEVT_LEFT_UP, [](wxMouseEvent&) { wxLaunchDefaultBrowser("https://claude.ai/settings/usage"); });
+        SetCursor(wxCursor(wxCURSOR_HAND));
+        UpdateTip();
+    }
+
+    wxSize DoGetBestSize() const override {
+        return wxSize(FromDIP(2 * (kLabel + kBar) + kGap), FromDIP(18));
+    }
+
+    // index 0 = 5-hour, 1 = weekly
+    void Set(int index, double used, const std::string& status, long long resetsAt) {
+        Window& w = _windows[index];
+        if (used >= 0) {
+            w.used = used > 1.0 ? used / 100.0 : used; // a fraction; tolerate a percentage
+        } else if (resetsAt != w.resetsAt) {
+            w.used = -1; // new window with no figure yet
+        }
+        if (!status.empty()) {
+            w.status = status;
+        }
+        if (resetsAt > 0) {
+            w.resetsAt = resetsAt;
+        }
+        Save(index == 0 ? "ClaudeUsage5h" : "ClaudeUsageWeek", w);
+        UpdateTip();
+        Refresh();
+    }
+
+    void Refresh(bool eraseBackground = true, const wxRect* rect = nullptr) override {
+        const long long now = (long long)std::time(nullptr);
+        for (auto& w : _windows) {
+            if (w.resetsAt > 0 && w.resetsAt < now) {
+                w = Window(); // that window has reset; wait for a fresh figure
+            }
+        }
+        wxWindow::Refresh(eraseBackground, rect);
+    }
+
+    void UpdateTip() {
+        wxString tip = Describe("5-hour limit", _windows[0]) + "\n" + Describe("Weekly limit", _windows[1]) +
+                       "\nFigures come from Claude Code after each request. Click to open your usage page.";
+        SetToolTip(tip);
+    }
+
+private:
+    static constexpr int kLabel = 16;
+    static constexpr int kBar = 36;
+    static constexpr int kGap = 8;
+
+    static wxString Describe(const wxString& name, const Window& w) {
+        wxString s = name + ": ";
+        if (w.used >= 0) {
+            s += wxString::Format("%d%% used", (int)std::lround(w.used * 100));
+        } else if (w.status == "rejected") {
+            s += "limit reached";
+        } else if (w.status == "allowed_warning") {
+            s += "getting close";
+        } else if (!w.status.empty()) {
+            s += "OK (Claude Code didn't give a percentage)";
+        } else {
+            s += "not reported yet";
+        }
+        if (w.resetsAt > 0) {
+            s += ", resets " + wxDateTime((time_t)w.resetsAt).Format("%a %H:%M");
+        }
+        return s;
+    }
+
+    static wxColour ColourFor(const Window& w) {
+        if (w.status == "rejected" || w.used >= 0.9) {
+            return wxColour(0xD0, 0x30, 0x30);
+        }
+        if (w.status == "allowed_warning" || w.used >= 0.7) {
+            return wxColour(0xE0, 0x8A, 0x00);
+        }
+        return wxColour(0x2E, 0x9E, 0x44);
+    }
+
+    void OnPaint(wxPaintEvent&) {
+        wxAutoBufferedPaintDC dc(this);
+        dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+        dc.Clear();
+        dc.SetFont(GetFont().Smaller());
+        const wxSize sz = GetClientSize();
+        const int barH = FromDIP(8);
+        int x = 0;
+        const char* labels[] = { "5h", "wk" };
+        for (int i = 0; i < 2; ++i) {
+            const Window& w = _windows[i];
+            const wxColour c = ColourFor(w);
+            dc.SetTextForeground(w.status.empty() && w.used < 0 ? wxColour(0x80, 0x80, 0x80) : c);
+            const wxSize ts = dc.GetTextExtent(labels[i]);
+            dc.DrawText(labels[i], x, (sz.y - ts.y) / 2);
+            x += FromDIP(kLabel);
+            const wxRect r(x, (sz.y - barH) / 2, FromDIP(kBar), barH);
+            dc.SetPen(wxPen(wxColour(0x80, 0x80, 0x80)));
+            dc.SetBrush(*wxTRANSPARENT_BRUSH);
+            dc.DrawRectangle(r);
+            double fill = w.used;
+            if (fill < 0 && w.status == "rejected") {
+                fill = 1.0;
+            }
+            if (fill > 0) {
+                const int fw = std::max(1, (int)std::lround((r.width - 2) * std::min(fill, 1.0)));
+                dc.SetPen(*wxTRANSPARENT_PEN);
+                dc.SetBrush(wxBrush(c));
+                dc.DrawRectangle(r.x + 1, r.y + 1, fw, r.height - 2);
+            }
+            x += FromDIP(kBar + kGap);
+        }
+    }
+
+    static void Load(const char* key, Window& w) {
+        wxString v;
+        if (!wxConfigBase::Get()->Read(key, &v) || v.empty()) {
+            return;
+        }
+        wxArrayString parts = wxSplit(v, '|');
+        if (parts.size() != 3) {
+            return;
+        }
+        w.used = std::strtod(parts[0].utf8_str(), nullptr);
+        w.status = parts[1].ToStdString();
+        w.resetsAt = std::strtoll(parts[2].utf8_str(), nullptr, 10);
+        if (w.resetsAt > 0 && w.resetsAt < (long long)std::time(nullptr)) {
+            w = Window();
+        }
+    }
+
+    static void Save(const char* key, const Window& w) {
+        wxConfigBase::Get()->Write(key, wxString::Format("%f|%s|%lld", w.used, wxString(w.status), w.resetsAt));
+    }
+
+    Window _windows[2];
+};
+
 ClaudeCommandBar::ClaudeCommandBar(wxWindow* parent, xLightsFrame* frame) :
     wxPanel(parent, wxID_ANY), _frame(frame), _runner(std::make_unique<ClaudeCodeRunner>()) {
     auto* top = new wxBoxSizer(wxVERTICAL);
@@ -146,6 +304,8 @@ ClaudeCommandBar::ClaudeCommandBar(wxWindow* parent, xLightsFrame* frame) :
     row->Add(_images, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(2));
     _indicator = new wxStaticText(this, wxID_ANY, wxEmptyString);
     row->Add(_indicator, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(6));
+    _usage = new ClaudeUsageMeter(this);
+    row->Add(_usage, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
     top->Add(row, 0, wxEXPAND);
 
     SetSizer(top);
@@ -539,11 +699,49 @@ void ClaudeCommandBar::HandleEvent(const nlohmann::json& j) {
                 Append("  - " + wxString::FromUTF8(name));
             }
         }
+    } else if (type == "rate_limit_event" && j.contains("rate_limit_info") && j["rate_limit_info"].is_object()) {
+        HandleRateLimit(j["rate_limit_info"]);
     } else if (type == "result") {
         _gotResult = true;
         if (j.value("is_error", false)) {
             Append("Claude stopped with an error: " + wxString::FromUTF8(j.value("result", j.value("subtype", std::string()))));
         }
+    }
+}
+
+void ClaudeCommandBar::HandleRateLimit(const nlohmann::json& info) {
+    auto str = [&info](const char* a, const char* b) {
+        for (const char* k : { a, b }) {
+            if (info.contains(k) && info[k].is_string()) {
+                return info[k].get<std::string>();
+            }
+        }
+        return std::string();
+    };
+    auto num = [&info](const char* a, const char* b) {
+        for (const char* k : { a, b }) {
+            if (info.contains(k) && info[k].is_number()) {
+                return info[k].get<double>();
+            }
+        }
+        return -1.0;
+    };
+    const std::string kind = str("rateLimitType", "rate_limit_type");
+    const std::string status = str("status", "status");
+    const double used = num("utilization", "utilization");
+    const double resets = num("resetsAt", "resets_at");
+    int index = -1;
+    if (kind == "five_hour") {
+        index = 0;
+    } else if (kind.rfind("seven_day", 0) == 0) {
+        index = 1;
+    }
+    if (index >= 0) {
+        _usage->Set(index, used, status, resets > 0 ? (long long)resets : 0);
+    }
+    if (status == "rejected") {
+        Append("Claude: you've reached your plan's usage limit" +
+               (resets > 0 ? wxString(" until ") + wxDateTime((time_t)resets).Format("%a %H:%M") : wxString()) + ".");
     }
 }
 

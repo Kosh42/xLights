@@ -33,6 +33,7 @@ class wxButton;
 class wxStaticText;
 class wxImage;
 class wxChoice;
+class ClaudeUsageMeter;
 
 class ClaudeCommandBar : public wxPanel {
 public:
@@ -61,6 +62,7 @@ private:
     void AddImage(const wxImage& img);
     void UpdateImageButton();
     void UpdateIndicator();
+    void HandleRateLimit(const nlohmann::json& info);
 
     xLightsFrame* _frame;
     std::unique_ptr<ClaudeCodeRunner> _runner;
@@ -76,6 +78,7 @@ private:
     wxStaticText* _status = nullptr;
     wxButton* _images = nullptr;      // "2 images x": click to drop them
     wxStaticText* _indicator = nullptr; // Working / Idle, bottom right
+    ClaudeUsageMeter* _usage = nullptr; // 5-hour and weekly plan limits, as Claude Code reports them
     wxTimer _pulse;
     bool _pulseOn = false;
     std::vector<std::string> _pendingImages; // base64 PNG, sent with the next request

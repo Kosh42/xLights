@@ -19,7 +19,8 @@ XLIGHTS/NUTCRACKER RELEASE NOTES
                                  directions and Claude carries them out through the automation (MCP)
                                  server, using the Claude Code program and the Claude account it is
                                  signed in with on that computer; paste screenshots into it to show
-                                 Claude what you mean, and a Working / Idle light shows its state
+                                 Claude what you mean, and a Working / Idle light shows its state,
+                                 next to small 5-hour and weekly plan usage gauges
     -enh (Kosh)                  AI service "Claude Code": palettes, prompts and import mapping through
                                  the Claude Code program, with no API key
     -enh (dkulp)                 DMX moving heads: zoom, iris, focus and frost channels and shutter ranges
