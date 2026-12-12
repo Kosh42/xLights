@@ -710,36 +710,60 @@ void ClaudeCommandBar::HandleEvent(const nlohmann::json& j) {
 }
 
 void ClaudeCommandBar::HandleRateLimit(const nlohmann::json& info) {
-    auto str = [&info](const char* a, const char* b) {
+    auto str = [](const nlohmann::json& o, const char* a, const char* b) {
         for (const char* k : { a, b }) {
-            if (info.contains(k) && info[k].is_string()) {
-                return info[k].get<std::string>();
+            if (o.contains(k) && o[k].is_string()) {
+                return o[k].get<std::string>();
             }
         }
         return std::string();
     };
-    auto num = [&info](const char* a, const char* b) {
+    auto num = [](const nlohmann::json& o, const char* a, const char* b) {
         for (const char* k : { a, b }) {
-            if (info.contains(k) && info[k].is_number()) {
-                return info[k].get<double>();
+            if (o.contains(k) && o[k].is_number()) {
+                return o[k].get<double>();
             }
         }
         return -1.0;
     };
-    const std::string kind = str("rateLimitType", "rate_limit_type");
-    const std::string status = str("status", "status");
-    const double used = num("utilization", "utilization");
-    const double resets = num("resetsAt", "resets_at");
-    int index = -1;
-    if (kind == "five_hour") {
-        index = 0;
-    } else if (kind.rfind("seven_day", 0) == 0) {
-        index = 1;
+    auto indexOf = [](const std::string& kind) {
+        if (kind == "five_hour") {
+            return 0;
+        }
+        return kind.rfind("seven_day", 0) == 0 ? 1 : -1;
+    };
+    auto apply = [&](int index, const nlohmann::json& o) {
+        if (index >= 0) {
+            const double resets = num(o, "resetsAt", "resets_at");
+            _usage->Set(index, num(o, "utilization", "utilization"), str(o, "status", "status"), resets > 0 ? (long long)resets : 0);
+        }
+    };
+
+    // Claude Code lists every plan window under unifiedWindows; the top-level
+    // fields describe only the window that is closest to its limit.
+    bool sawWeekly = false;
+    for (const char* key : { "unifiedWindows", "unified_windows" }) {
+        if (info.contains(key) && info[key].is_object()) {
+            for (const auto& [kind, w] : info[key].items()) {
+                if (!w.is_object()) {
+                    continue;
+                }
+                if (kind == "seven_day") {
+                    sawWeekly = true;
+                } else if (kind.rfind("seven_day", 0) == 0 && sawWeekly) {
+                    continue; // model-specific weekly windows only stand in when there is no overall one
+                }
+                apply(indexOf(kind), w);
+            }
+        }
     }
-    if (index >= 0) {
-        _usage->Set(index, used, status, resets > 0 ? (long long)resets : 0);
+    const std::string kind = str(info, "rateLimitType", "rate_limit_type");
+    const std::string status = str(info, "status", "status");
+    if (num(info, "utilization", "utilization") >= 0 || status != "allowed") {
+        apply(indexOf(kind), info);
     }
     if (status == "rejected") {
+        const double resets = num(info, "resetsAt", "resets_at");
         Append("Claude: you've reached your plan's usage limit" +
                (resets > 0 ? wxString(" until ") + wxDateTime((time_t)resets).Format("%a %H:%M") : wxString()) + ".");
     }
